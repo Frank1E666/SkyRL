@@ -17,6 +17,13 @@ from omegaconf import DictConfig
         ("<|im_start|>Answer: \\boxed{42}im_end|>", "42", -1.0),
         ("Answer: \\boxed{42}<|eot_id|>", "42", 1.0),
         ("Answer: \\boxed{42}|eot_id|>", "42", -1.0),
+        # bold Markdown labels
+        ("**Answer:** 42", "42", 1.0),
+        ("**answer :** 42", "42", 1.0),
+        ("**Answer**: 42", "42", 1.0),
+        ("**Answer:**\n\n42", "42", 1.0),
+        ("**Answer:** \\boxed{42}<|im_end|>", "42", 1.0),
+        ("**Answer:** 43", "42", -1.0),
     ],
 )
 def test_compute_score(output, ground_truth, expected):
