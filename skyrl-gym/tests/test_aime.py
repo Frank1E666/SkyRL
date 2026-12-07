@@ -37,6 +37,7 @@ from skyrl_gym.envs.aime.utils import compute_score
         ("*Answer:**$42$***", "42", 1.0),
         ("*Answer:**$43$***", "42", -1.0),
         ("Answer: $0$\n**Answer: $42$**", "42", 1.0),
+        ("Answer: $42$\n**Answer: $43$**", "42", -1.0),
         # Empty bold labels still do not supply an answer.
         ("**Answer:**", "42", -1.0),
         ("**Answer:**   ", "42", -1.0),
