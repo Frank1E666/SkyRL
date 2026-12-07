@@ -1,0 +1,66 @@
+name: AIME review validation
+
+on:
+  push:
+    branches: [ci/aime-emphasized-answer-review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3ad746b3ec01aaec25b0b91e36f787b04f96aafc
+          fetch-depth: 10
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - name: Record exact candidate
+        run: |
+          mkdir -p artifacts
+          git rev-parse HEAD | tee artifacts/candidate-sha.txt
+          test "$(git rev-parse HEAD)" = 3ad746b3ec01aaec25b0b91e36f787b04f96aafc
+          uv --version | tee artifacts/uv-version.txt
+      - name: Reproduce on original PR production file
+        working-directory: skyrl-gym
+        shell: bash
+        run: |
+          git show 4cf15efcb78df72a15c0d09a585e55c3040a1a17:skyrl-gym/skyrl_gym/envs/aime/utils.py > skyrl_gym/envs/aime/utils.py
+          set +e
+          uv run --isolated --frozen --extra dev pytest tests/test_aime.py -q --junitxml=../artifacts/old-pr.xml > ../artifacts/old-pr.log 2>&1
+          result=$?
+          set -e
+          cat ../artifacts/old-pr.log
+          test "$result" -eq 1
+          uv run --isolated --frozen --extra dev python -c "import xml.etree.ElementTree as E; s=E.parse('../artifacts/old-pr.xml').getroot().find('testsuite'); assert int(s.attrib['failures']) == 5 and int(s.attrib['errors']) == 0 and int(s.attrib['tests']) == 35, s.attrib; print(s.attrib)" > ../artifacts/old-pr-verification.log 2>&1
+          cat ../artifacts/old-pr-verification.log
+          git restore skyrl_gym/envs/aime/utils.py
+      - name: Candidate AIME tests
+        working-directory: skyrl-gym
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run --isolated --frozen --extra dev pytest tests/test_aime.py -q --junitxml=../artifacts/candidate-aime.xml 2>&1 | tee ../artifacts/candidate-aime.log
+      - name: Entire gym CPU suite
+        working-directory: skyrl-gym
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run --isolated --frozen --extra dev pytest tests/ -q --junitxml=../artifacts/candidate-gym.xml 2>&1 | tee ../artifacts/candidate-gym.log
+      - name: Exact upstream hooks for changed files
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run --isolated --no-project --with pre-commit pre-commit run --files skyrl-gym/skyrl_gym/envs/aime/utils.py skyrl-gym/tests/test_aime.py 2>&1 | tee artifacts/pre-commit.log
+          git diff --exit-code | tee artifacts/post-hook-diff.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aime-review-validation
+          path: artifacts/
